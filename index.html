@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soar — Fly Without Limits</title>
+  <meta name="description" content="Soar is a native macOS process-whitelist proxy client built for speed and clarity. Only whitelisted apps use the proxy; everything else stays direct." />
+  <link rel="stylesheet" href="styles.css?v=9" />
+  <script>
+    (function () {
+      var saved = localStorage.getItem("soar-theme");
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
+    })();
+  </script>
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Minimal Sticky Navbar -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="#" class="brand">Soar</a>
+      <div class="nav-actions">
+        <button id="themeToggle" class="btn-icon" type="button" aria-label="Toggle light/dark theme" title="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <div class="lang-menu" id="langMenu">
+          <button id="langToggle" class="lang-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Select language">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="langLabel">English</span>
+            <svg class="lang-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="lang-dropdown" id="langDropdown" role="listbox" aria-label="Language">
+            <button class="lang-option active" type="button" role="option" data-lang="en" aria-selected="true">
+              <span>English</span>
+              <svg class="lang-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            <button class="lang-option" type="button" role="option" data-lang="zh" aria-selected="false">
+              <span>简体中文</span>
+              <svg class="lang-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <a href="https://github.com/S0z1e/soar-releases/releases/latest" target="_blank" rel="noreferrer" class="btn-pill" data-i18n="nav_download">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Full-Width Hero -->
+    <section class="hero">
+      <h1 class="hero-title">
+        Fly Without <span class="text-gradient">Limits</span>
+      </h1>
+      <p class="hero-subtitle" data-i18n="hero_subtitle">
+        Only whitelisted apps use the proxy. Everything else stays direct.
+      </p>
+
+      <div class="hero-actions">
+        <a href="https://github.com/S0z1e/soar-releases/releases/latest" target="_blank" rel="noreferrer" class="btn-primary">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-i18n="cta_download">Download for macOS</span>
+        </a>
+      </div>
+
+      <!-- Full-Width Hero App Stage (Launch Globe) -->
+      <div class="hero-stage-wrap">
+        <div class="shot-stage stage-launch">
+          <img
+            class="shot-img shot-light js-zoomable"
+            src="assets/launch-light.png?v=4"
+            alt="Soar Launch view with live exit-route globe (Light)"
+          />
+          <img
+            class="shot-img shot-dark js-zoomable"
+            src="assets/launch-dark.png?v=4"
+            alt="Soar Launch view with live exit-route globe (Dark)"
+          />
+        </div>
+        <p class="stage-caption" data-i18n="launch_caption">
+          One-click toggle with live exit-route globe and instant node switching.
+        </p>
+      </div>
+    </section>
+
+    <!-- Alternating Feature Sections -->
+    <section class="features" aria-label="Core features">
+      <!-- 1. Whitelist -->
+      <article class="feature-row">
+        <div class="feature-copy">
+          <span class="feature-kicker" data-i18n="wl_kicker">App Whitelist</span>
+          <h2 data-i18n="wl_title">Proxy only what matters.</h2>
+          <p data-i18n="wl_desc">
+            Select the exact macOS apps and CLI tools you want routed. Everything else stays direct, fast, and untouched.
+          </p>
+          <ul class="feature-points">
+            <li data-i18n="wl_p1">Scan installed apps and CLIs in one click</li>
+            <li data-i18n="wl_p2">Per-app mode: Smart, Proxy, specific node, or Direct</li>
+            <li data-i18n="wl_p3">Shared system daemons isolated behind a safety guard</li>
+          </ul>
+        </div>
+        <div class="shot-stage stage-whitelist">
+          <img
+            class="shot-img shot-light js-zoomable"
+            src="assets/whitelist-light.png?v=4"
+            alt="Soar App Whitelist view (Light)"
+            loading="lazy"
+          />
+          <img
+            class="shot-img shot-dark js-zoomable"
+            src="assets/whitelist-dark.png?v=4"
+            alt="Soar App Whitelist view (Dark)"
+            loading="lazy"
+          />
+        </div>
+      </article>
+
+      <!-- 2. Overview -->
+      <article class="feature-row reverse">
+        <div class="feature-copy">
+          <span class="feature-kicker" data-i18n="ov_kicker">Dashboard</span>
+          <h2 data-i18n="ov_title">Live telemetry at a glance.</h2>
+          <p data-i18n="ov_desc">
+            Monitor latency, throughput, and per-app traffic in real time without digging through logs or terminal output.
+          </p>
+          <ul class="feature-points">
+            <li data-i18n="ov_p1">Server, direct, and DNS latency breakdown</li>
+            <li data-i18n="ov_p2">Real-time upload/download curves &amp; 24-hour bars</li>
+            <li data-i18n="ov_p3">Quick switches to toggle any app right from the overview</li>
+          </ul>
+        </div>
+        <div class="shot-stage stage-overview">
+          <img
+            class="shot-img shot-light js-zoomable"
+            src="assets/overview-light.png?v=4"
+            alt="Soar Overview dashboard view (Light)"
+            loading="lazy"
+          />
+          <img
+            class="shot-img shot-dark js-zoomable"
+            src="assets/overview-dark.png?v=4"
+            alt="Soar Overview dashboard view (Dark)"
+            loading="lazy"
+          />
+        </div>
+      </article>
+
+      <!-- 3. Proxies -->
+      <article class="feature-row">
+        <div class="feature-copy">
+          <span class="feature-kicker" data-i18n="px_kicker">Servers &amp; Chains</span>
+          <h2 data-i18n="px_title">Always pick the fastest exit.</h2>
+          <p data-i18n="px_desc">
+            Manage subscriptions, benchmark every node with real HTTPS tests, and chain hops whenever you need extra privacy.
+          </p>
+          <ul class="feature-points">
+            <li data-i18n="px_p1">Test all nodes at once and auto-sort by speed</li>
+            <li data-i18n="px_p2">VLESS, Trojan, Hysteria2, and Shadowsocks support</li>
+            <li data-i18n="px_p3">Visual Chained Proxies for double-hop or residential exits</li>
+          </ul>
+        </div>
+        <div class="shot-stage stage-proxies">
+          <img
+            class="shot-img shot-light js-zoomable"
+            src="assets/proxies-light.png?v=4"
+            alt="Soar Servers and Chained Proxies view (Light)"
+            loading="lazy"
+          />
+          <img
+            class="shot-img shot-dark js-zoomable"
+            src="assets/proxies-dark.png?v=4"
+            alt="Soar Servers and Chained Proxies view (Dark)"
+            loading="lazy"
+          />
+        </div>
+      </article>
+
+      <!-- 4. MCP -->
+      <article class="feature-row reverse">
+        <div class="feature-copy">
+          <span class="feature-kicker" data-i18n="mcp_kicker">Built-in MCP</span>
+          <h2 data-i18n="mcp_title">Let AI manage rules safely.</h2>
+          <p data-i18n="mcp_desc">
+            Connect Cursor, Antigravity, Claude, or Codex over local HTTP MCP. Soar validates every rule with mihomo before applying it.
+          </p>
+          <ul class="feature-points">
+            <li data-i18n="mcp_p1">Bound strictly to <code>127.0.0.1</code> with bearer token auth</li>
+            <li data-i18n="mcp_p2">Optional read-only mode to inspect without changes</li>
+            <li data-i18n="mcp_p3">One-click config snippets for popular AI clients</li>
+          </ul>
+        </div>
+        <div class="shot-stage stage-mcp">
+          <img
+            class="shot-img shot-light js-zoomable"
+            src="assets/mcp-light.png?v=4"
+            alt="Soar built-in MCP settings view (Light)"
+            loading="lazy"
+          />
+          <img
+            class="shot-img shot-dark js-zoomable"
+            src="assets/mcp-dark.png?v=4"
+            alt="Soar built-in MCP settings view (Dark)"
+            loading="lazy"
+          />
+        </div>
+      </article>
+    </section>
+
+    <!-- Minimal Closing Download Callout (no footer clutter) -->
+    <section class="closing-cta">
+      <h2 data-i18n="closing_title">Ready to fly?</h2>
+      <div class="hero-actions">
+        <a href="https://github.com/S0z1e/soar-releases/releases/latest" target="_blank" rel="noreferrer" class="btn-primary">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-i18n="cta_download">Download for macOS</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Click-to-zoom Lightbox -->
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <img id="lightboxImg" src="" alt="" />
+  </div>
+
+  <script src="app.js?v=8"></script>
+</body>
+</html>
