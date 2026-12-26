@@ -1,0 +1,101 @@
+name: Build Platform
+
+# Reusable workflow: builds macOS architectures of Soar from the private
+# S0z1e/soar source repository and uploads DMG artifacts.
+
+on:
+  workflow_call:
+    inputs:
+      arches:
+        description: 'Space-separated target macOS GOARCH list (e.g. "arm64 amd64")'
+        required: false
+        type: string
+        default: 'arm64 amd64'
+      ref:
+        description: 'Git ref in S0z1e/soar to build (tag, branch, or SHA)'
+        required: true
+        type: string
+      version:
+        description: 'Normalized build version without leading v (e.g. 0.1.0)'
+        required: true
+        type: string
+      artifact:
+        description: 'Uploaded artifact name'
+        required: true
+        type: string
+      run_tests:
+        description: 'Run go vet and go test -race before building'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check source repository token
+        env:
+          SOAR_REPO_TOKEN: ${{ secrets.SOAR_REPO_TOKEN }}
+        run: |
+          if [ -z "$SOAR_REPO_TOKEN" ]; then
+            echo "::error::Missing secret SOAR_REPO_TOKEN (fine-grained PAT with Contents: Read-only on S0z1e/soar)."
+            exit 1
+          fi
+
+      - name: Checkout Soar source code
+        uses: actions/checkout@v4
+        with:
+          repository: S0z1e/soar
+          token: ${{ secrets.SOAR_REPO_TOKEN }}
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify (vet & tests)
+        if: inputs.run_tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Build macOS apps and DMGs
+        shell: bash
+        env:
+          ARCHES: ${{ inputs.arches }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p release-assets
+          for ARCH in $ARCHES; do
+            echo "::group::Build darwin/${ARCH}"
+            go tool mygo build -platform "darwin/${ARCH}" -version "$VERSION" -o build -sign "-"
+            expected="build/soar-${VERSION}-${ARCH}.dmg"
+            if [ -f "$expected" ]; then
+              dmg="$expected"
+            else
+              dmg=$(find build -maxdepth 3 -name "soar-${VERSION}-${ARCH}.dmg" | head -1)
+            fi
+            if [ -z "$dmg" ]; then
+              echo "::error::Expected DMG soar-${VERSION}-${ARCH}.dmg not found under build/"
+              find build -maxdepth 3 || true
+              exit 1
+            fi
+            cp "$dmg" release-assets/
+            echo "::endgroup::"
+          done
+          ls -lh release-assets
+          (cd release-assets && shasum -a 256 *.dmg)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7

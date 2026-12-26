@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Release Builds / 下载发布版本
+    url: https://github.com/S0z1e/soar-releases/releases
+    about: 此仓库仅用于发布 Soar 安装包与 Homebrew Cask，不在此跟踪 issue。This repository only hosts Soar release builds and the Homebrew Cask tap; issues are not tracked here.

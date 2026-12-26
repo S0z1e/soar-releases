@@ -1,0 +1,122 @@
+name: Homebrew Cask
+
+run-name: Homebrew Cask ${{ inputs.version }}
+
+# Updates Casks/soar.rb so macOS users can run:
+#   brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
+#   brew install --cask --no-quarantine S0z1e/soar/soar
+#
+# Called automatically by release.yml for stable releases; can also be run
+# manually for any already-published version.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published release version (e.g. 0.1.0 or v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brew-cask
+  cancel-in-progress: false
+
+jobs:
+  cask:
+    runs-on: ubuntu-latest
+    env:
+      RAW_VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check version monotonicity
+        id: check
+        run: |
+          version="${RAW_VERSION#v}"
+          if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+            echo "::error::invalid stable version '$RAW_VERSION' (expected e.g. 0.1.0)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          skip="false"
+          if [ -f Casks/soar.rb ]; then
+            current=$(sed -nE 's/^[[:space:]]*version "([^"]+)".*/\1/p' Casks/soar.rb | head -1)
+            if [ -n "$current" ]; then
+              skip=$(python3 -c '
+          import sys
+          cur = tuple(int(x) for x in sys.argv[1].split("."))
+          nxt = tuple(int(x) for x in sys.argv[2].split("."))
+          print("true" if nxt < cur else "false")
+          ' "$current" "$version")
+              if [ "$skip" = "true" ]; then
+                echo "::notice::Casks/soar.rb is already at $current, holding back older release $version"
+              fi
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Write Casks/soar.rb
+        if: steps.check.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          sha() {
+            asset="soar-${VERSION}-$1.dmg"
+            for i in $(seq 1 30); do
+              d=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" \
+                -q ".assets[] | select(.name==\"$asset\") | .digest" || true)
+              if [ -n "$d" ]; then
+                echo "${d#sha256:}"
+                return
+              fi
+              sleep 10
+            done
+            echo "::error::$asset is not published on tag v$VERSION" >&2
+            exit 1
+          }
+          arm64=$(sha arm64)
+          amd64=$(sha amd64)
+          mkdir -p Casks
+          sh scripts/brew-cask.sh "$VERSION" "$arm64" "$amd64" > Casks/soar.rb
+          cat Casks/soar.rb
+
+      - name: Validate Cask syntax
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          if command -v ruby >/dev/null 2>&1; then
+            ruby -c Casks/soar.rb
+          fi
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+            brew style Casks/soar.rb || echo "::warning::brew style reported warnings"
+          fi
+
+      - name: Commit and push Casks/soar.rb
+        if: steps.check.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Casks/soar.rb
+          git diff --cached --quiet && { echo "unchanged"; exit 0; }
+          git commit -m "soar $VERSION (cask)"
+          for i in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            sleep 5
+            git pull --rebase origin main
+          done
+          exit 1

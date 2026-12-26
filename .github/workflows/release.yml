@@ -1,0 +1,196 @@
+name: Release
+
+run-name: Release ${{ github.event.client_payload.version || github.event.inputs.version }}
+
+# Orchestrator (modeled after yetone/alma-releases & S0z1e/nookchat-releases):
+#   supersede -> params -> build-mac (arm64 & amd64 on one runner) -> publish -> brew-cask
+#
+# Deliberately NOT using a workflow-level concurrency group with
+# cancel-in-progress: true, so a newer run never kills a publish or brew-cask
+# job mid-flight.
+
+on:
+  repository_dispatch:
+    types: [release]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref in S0z1e/soar to build (tag or branch)'
+        required: true
+        type: string
+      version:
+        description: 'Version to release (e.g. 0.1.0 or v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  supersede:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel older releases that have not started publishing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          cancelled=0
+          for status in queued in_progress; do
+            ids=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?status=$status&per_page=100" \
+                    --jq ".workflow_runs[] | select(.id < ${CURRENT_RUN_ID}) | .id" || true)
+            for run_id in $ids; do
+              jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" 2>/dev/null || echo '{"jobs":[]}')
+              protected=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name | startswith("publish")) or (.name | startswith("brew-cask"))) | .status] | any(. == "in_progress" or . == "completed")' 2>/dev/null || echo false)
+              if [ "$protected" = "true" ]; then
+                echo "keep $run_id: already publishing or updating Homebrew cask"
+                continue
+              fi
+              echo "cancel $run_id: superseded by run $CURRENT_RUN_ID"
+              gh api -X POST "repos/$REPO/actions/runs/$run_id/cancel" > /dev/null || true
+              cancelled=$((cancelled + 1))
+            done
+          done
+          echo "cancelled=$cancelled older release run(s)"
+
+  params:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.resolve.outputs.ref }}
+      version: ${{ steps.resolve.outputs.version }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      notes: ${{ steps.resolve.outputs.notes }}
+    steps:
+      - name: Resolve and validate build parameters
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PAYLOAD_REF: ${{ github.event.client_payload.ref }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_NOTES: ${{ github.event.client_payload.notes }}
+          INPUT_REF: ${{ github.event.inputs.ref }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            ref="$PAYLOAD_REF"
+            raw_version="$PAYLOAD_VERSION"
+            notes="$PAYLOAD_NOTES"
+          else
+            ref="$INPUT_REF"
+            raw_version="$INPUT_VERSION"
+            notes=""
+          fi
+
+          version="${raw_version#v}"
+          if [ -z "$ref" ]; then
+            echo "::error::ref must not be empty"
+            exit 1
+          fi
+          if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::invalid version '$raw_version' (expected e.g. 0.1.0 or 0.1.0-beta.1)"
+            exit 1
+          fi
+
+          prerelease="false"
+          case "$version" in
+            *-*) prerelease="true" ;;
+          esac
+
+          {
+            echo "ref=$ref"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "notes<<__SOAR_NOTES_EOF__"
+            printf '%s\n' "$notes"
+            echo "__SOAR_NOTES_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+  build-mac:
+    needs: [supersede, params]
+    if: ${{ !cancelled() && needs.params.result == 'success' }}
+    uses: ./.github/workflows/build-platform.yml
+    secrets: inherit
+    with:
+      arches: 'arm64 amd64'
+      ref: ${{ needs.params.outputs.ref }}
+      version: ${{ needs.params.outputs.version }}
+      artifact: build-mac
+      run_tests: false
+
+  publish:
+    needs: [params, build-mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify artifacts and generate SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.params.outputs.version }}
+        run: |
+          cd release-assets
+          for arch in arm64 amd64; do
+            file="soar-${VERSION}-${arch}.dmg"
+            if [ ! -f "$file" ]; then
+              echo "::error::missing expected release asset: $file"
+              ls -la
+              exit 1
+            fi
+          done
+          shasum -a 256 "soar-${VERSION}-arm64.dmg" "soar-${VERSION}-amd64.dmg" > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Prepare release notes
+        env:
+          VERSION: ${{ needs.params.outputs.version }}
+          NOTES: ${{ needs.params.outputs.notes }}
+        run: |
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > /tmp/release-notes.md
+          else
+            cat > /tmp/release-notes.md <<EOF
+          ## Soar v${VERSION}
+
+          ### Downloads
+          - **macOS (Apple Silicon)**: \`soar-${VERSION}-arm64.dmg\`
+          - **macOS (Intel)**: \`soar-${VERSION}-amd64.dmg\`
+          - **Checksums**: \`SHA256SUMS.txt\`
+
+          ### Homebrew
+          \`\`\`sh
+          brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
+          brew install --cask --no-quarantine S0z1e/soar/soar
+          \`\`\`
+
+          > Builds are currently ad-hoc signed (\`-sign "-"\`). If macOS Gatekeeper blocks first launch from a DMG, run:
+          > \`xattr -cr /Applications/Soar.app\`
+          EOF
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.params.outputs.version }}
+          name: Soar v${{ needs.params.outputs.version }}
+          prerelease: ${{ needs.params.outputs.prerelease == 'true' }}
+          body_path: /tmp/release-notes.md
+          files: release-assets/*
+
+  brew-cask:
+    needs: [params, publish]
+    if: ${{ needs.params.outputs.prerelease != 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/brew-cask.yml
+    with:
+      version: ${{ needs.params.outputs.version }}
