@@ -2,9 +2,9 @@ name: Homebrew Cask
 
 run-name: Homebrew Cask ${{ inputs.version }}
 
-# Updates Casks/soar.rb so macOS users can run:
+# Updates Casks/soar-app.rb so macOS users can run:
 #   brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
-#   brew install --cask --no-quarantine S0z1e/soar/soar
+#   brew install --cask --no-quarantine soar-app
 #
 # Called automatically by release.yml for stable releases; can also be run
 # manually for any already-published version.
@@ -52,8 +52,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
           skip="false"
-          if [ -f Casks/soar.rb ]; then
-            current=$(sed -nE 's/^[[:space:]]*version "([^"]+)".*/\1/p' Casks/soar.rb | head -1)
+          if [ -f Casks/soar-app.rb ]; then
+            current=$(sed -nE 's/^[[:space:]]*version "([^"]+)".*/\1/p' Casks/soar-app.rb | head -1)
             if [ -n "$current" ]; then
               skip=$(python3 -c '
           import sys
@@ -62,13 +62,13 @@ jobs:
           print("true" if nxt < cur else "false")
           ' "$current" "$version")
               if [ "$skip" = "true" ]; then
-                echo "::notice::Casks/soar.rb is already at $current, holding back older release $version"
+                echo "::notice::Casks/soar-app.rb is already at $current, holding back older release $version"
               fi
             fi
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
-      - name: Write Casks/soar.rb
+      - name: Write Casks/soar-app.rb
         if: steps.check.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.check.outputs.version }}
@@ -90,30 +90,30 @@ jobs:
           arm64=$(sha arm64)
           amd64=$(sha amd64)
           mkdir -p Casks
-          sh scripts/brew-cask.sh "$VERSION" "$arm64" "$amd64" > Casks/soar.rb
-          cat Casks/soar.rb
+          sh scripts/brew-cask.sh "$VERSION" "$arm64" "$amd64" > Casks/soar-app.rb
+          cat Casks/soar-app.rb
 
       - name: Validate Cask syntax
         if: steps.check.outputs.skip != 'true'
         run: |
           if command -v ruby >/dev/null 2>&1; then
-            ruby -c Casks/soar.rb
+            ruby -c Casks/soar-app.rb
           fi
           if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
             eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-            brew style Casks/soar.rb || echo "::warning::brew style reported warnings"
+            brew style Casks/soar-app.rb || echo "::warning::brew style reported warnings"
           fi
 
-      - name: Commit and push Casks/soar.rb
+      - name: Commit and push Casks/soar-app.rb
         if: steps.check.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Casks/soar.rb
+          git add Casks/soar-app.rb
           git diff --cached --quiet && { echo "unchanged"; exit 0; }
-          git commit -m "soar $VERSION (cask)"
+          git commit -m "soar-app $VERSION (cask)"
           for i in 1 2 3 4 5; do
             git push origin HEAD:main && exit 0
             sleep 5

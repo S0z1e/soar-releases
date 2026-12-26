@@ -169,7 +169,7 @@ jobs:
           ### Homebrew
           \`\`\`sh
           brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
-          brew install --cask --no-quarantine S0z1e/soar/soar
+          brew install --cask --no-quarantine soar-app
           \`\`\`
 
           > Builds are currently ad-hoc signed (\`-sign "-"\`). If macOS Gatekeeper blocks first launch from a DMG, run:

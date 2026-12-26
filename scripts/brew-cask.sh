@@ -1,6 +1,6 @@
 #!/bin/sh
 # brew-cask.sh VERSION ARM64_SHA256 AMD64_SHA256
-# Prints Casks/soar.rb for a published release on stdout.
+# Prints Casks/soar-app.rb for a published release on stdout.
 set -eu
 
 if [ "$#" -ne 3 ]; then
@@ -36,7 +36,7 @@ cat <<EOF
 # frozen_string_literal: true
 
 # Written by scripts/brew-cask.sh on every release; edit that instead.
-cask "soar" do
+cask "soar-app" do
   arch arm: "arm64", intel: "amd64"
 
   version "$v"

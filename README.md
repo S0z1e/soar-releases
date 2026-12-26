@@ -14,13 +14,13 @@ Download the latest macOS DMG from [GitHub Releases](https://github.com/S0z1e/so
 
 ```sh
 brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
-brew install --cask --no-quarantine S0z1e/soar/soar
+brew install --cask --no-quarantine soar-app
 ```
 
 Upgrade later with:
 
 ```sh
-brew update && brew upgrade --cask --no-quarantine soar
+brew update && brew upgrade --cask --no-quarantine soar-app
 ```
 
 > Current builds are ad-hoc signed (`-sign "-"`). If you installed from a DMG and macOS Gatekeeper blocks the app on first launch, run:
