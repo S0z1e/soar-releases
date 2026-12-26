@@ -6,7 +6,7 @@ Soar's public release builds and self-hosted Homebrew Cask tap live here.
 
 Download the latest macOS DMG from [GitHub Releases](https://github.com/S0z1e/soar-releases/releases/latest):
 
-- **Apple Silicon (M1–M4)**: `soar-<version>-arm64.dmg`
+- **Apple Silicon**: `soar-<version>-arm64.dmg`
 - **Intel**: `soar-<version>-amd64.dmg`
 - **Checksums**: `SHA256SUMS.txt`
 
