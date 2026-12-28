@@ -4,9 +4,9 @@
 cask "soar-app" do
   arch arm: "arm64", intel: "amd64"
 
-  version "1.1.0"
-  sha256 arm:   "f97c6f63eddac70ad2f0f5e099ad29e92d9097465d61e014283e90e3475134f6",
-         intel: "4658dd8d76b8cb9d93e119b8d810d8855260c8eb8d1a9236455d9d8a78a27f9a"
+  version "1.2.0"
+  sha256 arm:   "7361e03108b2eecec7e6c332eb7d4ba63480dd2c4b12be81cd1d6eaf26220ec0",
+         intel: "f39e1738248157cf6a790c20910fb6dcb3059d125870c8a04611621e90af07a2"
 
   url "https://github.com/S0z1e/soar-releases/releases/download/v#{version}/soar-#{version}-#{arch}.dmg"
   name "Soar"
