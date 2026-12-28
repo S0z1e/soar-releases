@@ -18,13 +18,13 @@ cask "soar-app" do
     strategy :github_latest
   end
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Soar.app"
 
   caveats <<~EOS
     Soar builds are currently ad-hoc signed. If macOS Gatekeeper blocks
-    opening the app, install with --no-quarantine or run:
+    opening the app, run:
       xattr -cr /Applications/Soar.app
   EOS
 end

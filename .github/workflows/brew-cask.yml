@@ -4,7 +4,7 @@ run-name: Homebrew Cask ${{ inputs.version }}
 
 # Updates Casks/soar-app.rb so macOS users can run:
 #   brew tap S0z1e/soar https://github.com/S0z1e/soar-releases
-#   brew install --cask --no-quarantine soar-app
+#   brew install --cask soar-app
 #
 # Called automatically by release.yml for stable releases; can also be run
 # manually for any already-published version.
