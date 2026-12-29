@@ -139,12 +139,16 @@ jobs:
         run: |
           cd release-assets
           for arch in arm64 amd64; do
-            file="soar-${VERSION}-${arch}.dmg"
-            if [ ! -f "$file" ]; then
-              echo "::error::missing expected release asset: $file"
-              ls -la
-              exit 1
-            fi
+            for file in \
+              "soar-${VERSION}-${arch}.dmg" \
+              "soar-${VERSION}-darwin-${arch}.tar.gz" \
+              "update-darwin-${arch}.json"; do
+              if [ ! -f "$file" ]; then
+                echo "::error::missing expected release asset: $file"
+                ls -la
+                exit 1
+              fi
+            done
           done
           shasum -a 256 "soar-${VERSION}-arm64.dmg" "soar-${VERSION}-amd64.dmg" > SHA256SUMS.txt
           ls -lh
