@@ -3,7 +3,7 @@ name: Release
 run-name: Release ${{ github.event.client_payload.version || github.event.inputs.version }}
 
 # Orchestrator (modeled after yetone/alma-releases & S0z1e/nookchat-releases):
-#   supersede -> params -> build-mac (arm64 & amd64 on one runner) -> publish -> brew-cask
+#   supersede -> params -> build-mac-linux (or build-mac-macos fallback) -> publish -> brew-cask
 #
 # Deliberately NOT using a workflow-level concurrency group with
 # cancel-in-progress: true, so a newer run never kills a publish or brew-cask
@@ -22,6 +22,14 @@ on:
         description: 'Version to release (e.g. 0.1.0 or v0.1.0)'
         required: true
         type: string
+      builder:
+        description: 'Builder runner to use (linux default, macos fallback)'
+        required: false
+        type: choice
+        options:
+          - linux
+          - macos
+        default: linux
 
 permissions:
   contents: read
@@ -41,8 +49,7 @@ jobs:
         run: |
           cancelled=0
           for status in queued in_progress; do
-            ids=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?status=$status&per_page=100" \
-                    --jq ".workflow_runs[] | select(.id < ${CURRENT_RUN_ID}) | .id" || true)
+            ids=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?status=$status&per_page=100"                     --jq ".workflow_runs[] | select(.id < ${CURRENT_RUN_ID}) | .id" || true)
             for run_id in $ids; do
               jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" 2>/dev/null || echo '{"jobs":[]}')
               protected=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name | startswith("publish")) or (.name | startswith("brew-cask"))) | .status] | any(. == "in_progress" or . == "completed")' 2>/dev/null || echo false)
@@ -63,6 +70,7 @@ jobs:
       ref: ${{ steps.resolve.outputs.ref }}
       version: ${{ steps.resolve.outputs.version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
+      builder: ${{ steps.resolve.outputs.builder }}
       notes: ${{ steps.resolve.outputs.notes }}
     steps:
       - name: Resolve and validate build parameters
@@ -71,17 +79,21 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PAYLOAD_REF: ${{ github.event.client_payload.ref }}
           PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_BUILDER: ${{ github.event.client_payload.builder }}
           PAYLOAD_NOTES: ${{ github.event.client_payload.notes }}
           INPUT_REF: ${{ github.event.inputs.ref }}
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_BUILDER: ${{ github.event.inputs.builder }}
         run: |
           if [ "$EVENT_NAME" = "repository_dispatch" ]; then
             ref="$PAYLOAD_REF"
             raw_version="$PAYLOAD_VERSION"
+            builder="${PAYLOAD_BUILDER:-linux}"
             notes="$PAYLOAD_NOTES"
           else
             ref="$INPUT_REF"
             raw_version="$INPUT_VERSION"
+            builder="${INPUT_BUILDER:-linux}"
             notes=""
           fi
 
@@ -94,6 +106,13 @@ jobs:
             echo "::error::invalid version '$raw_version' (expected e.g. 0.1.0 or 0.1.0-beta.1)"
             exit 1
           fi
+          case "$builder" in
+            linux|macos) ;;
+            *)
+              echo "::error::invalid builder '$builder' (expected 'linux' or 'macos')"
+              exit 1
+              ;;
+          esac
 
           prerelease="false"
           case "$version" in
@@ -104,14 +123,27 @@ jobs:
             echo "ref=$ref"
             echo "version=$version"
             echo "prerelease=$prerelease"
+            echo "builder=$builder"
             echo "notes<<__SOAR_NOTES_EOF__"
             printf '%s\n' "$notes"
             echo "__SOAR_NOTES_EOF__"
           } >> "$GITHUB_OUTPUT"
 
-  build-mac:
+  build-mac-linux:
     needs: [supersede, params]
-    if: ${{ !cancelled() && needs.params.result == 'success' }}
+    if: ${{ !cancelled() && needs.params.result == 'success' && needs.params.outputs.builder == 'linux' }}
+    uses: ./.github/workflows/build-platform-linux.yml
+    secrets: inherit
+    with:
+      arches: 'arm64 amd64'
+      ref: ${{ needs.params.outputs.ref }}
+      version: ${{ needs.params.outputs.version }}
+      artifact: build-mac
+      run_tests: false
+
+  build-mac-macos:
+    needs: [supersede, params]
+    if: ${{ !cancelled() && needs.params.result == 'success' && needs.params.outputs.builder == 'macos' }}
     uses: ./.github/workflows/build-platform.yml
     secrets: inherit
     with:
@@ -122,7 +154,8 @@ jobs:
       run_tests: false
 
   publish:
-    needs: [params, build-mac]
+    needs: [params, build-mac-linux, build-mac-macos]
+    if: ${{ !cancelled() && needs.params.result == 'success' && (needs.build-mac-linux.result == 'success' || needs.build-mac-macos.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -139,10 +172,7 @@ jobs:
         run: |
           cd release-assets
           for arch in arm64 amd64; do
-            for file in \
-              "soar-${VERSION}-${arch}.dmg" \
-              "soar-${VERSION}-darwin-${arch}.tar.gz" \
-              "update-darwin-${arch}.json"; do
+            for file in               "soar-${VERSION}-${arch}.dmg"               "soar-${VERSION}-darwin-${arch}.tar.gz"               "update-darwin-${arch}.json"; do
               if [ ! -f "$file" ]; then
                 echo "::error::missing expected release asset: $file"
                 ls -la
