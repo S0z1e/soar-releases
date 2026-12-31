@@ -1,0 +1,138 @@
+name: Build Platform (Linux)
+
+# Reusable workflow: cross-compiles macOS builds of Soar on ubuntu-24.04
+# using ShintoKosei/apple-cross-action and uploads the exact artifacts expected
+# by release.yml's publish job.
+#
+# Keep .github/workflows/build-platform.yml (macOS runner) as fallback.
+
+on:
+  workflow_call:
+    inputs:
+      arches:
+        description: 'Space-separated target macOS GOARCH list (e.g. "arm64 amd64")'
+        required: false
+        type: string
+        default: 'arm64 amd64'
+      ref:
+        description: 'Git ref in S0z1e/soar to build (tag, branch, or SHA)'
+        required: true
+        type: string
+      version:
+        description: 'Normalized build version without leading v (e.g. 0.1.0)'
+        required: true
+        type: string
+      artifact:
+        description: 'Uploaded artifact name'
+        required: true
+        type: string
+      run_tests:
+        description: 'Run go vet and go test -race before building'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - name: Check source repository token
+        env:
+          SOAR_REPO_TOKEN: ${{ secrets.SOAR_REPO_TOKEN }}
+        run: |
+          if [ -z "$SOAR_REPO_TOKEN" ]; then
+            echo "::error::Missing secret SOAR_REPO_TOKEN (fine-grained PAT with Contents: Read-only on S0z1e/soar)."
+            exit 1
+          fi
+
+      - name: Checkout Soar source code
+        uses: actions/checkout@v4
+        with:
+          repository: S0z1e/soar
+          token: ${{ secrets.SOAR_REPO_TOKEN }}
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Apple cross-compile toolchain
+        uses: ShintoKosei/apple-cross-action@main
+        with:
+          accept-apple-sdk-license: 'true'
+          install-codesign-shim: 'true'
+          install-swift: 'false'
+
+      - name: Verify (vet & tests)
+        if: inputs.run_tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Build Soar.app for darwin/${{ matrix.arch }}
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            echo "::error::Missing secret MYGO_UPDATER_PRIVATE_KEY."
+            exit 1
+          fi
+          mkdir -p build
+          go tool mygo build -platform "darwin/${ARCH}" -version "$VERSION" -o build -sign "-"
+
+      - name: Package Soar.app into DMG
+        uses: ShintoKosei/apple-cross-action@main
+        with:
+          skip-sdk: 'true'
+          app-name: 'Soar'
+          bundle-id: 'dev.s0z1e.soar'
+          version: ${{ inputs.version }}
+          app-bundle: build/darwin-${{ matrix.arch }}/Soar.app
+          build-dmg: 'true'
+          output-dir: dist-dmg-${{ matrix.arch }}
+
+      - name: Collect release assets
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -e
+          mkdir -p release-assets
+          out_dir="build/darwin-${ARCH}"
+          for f in             "${out_dir}/soar-${VERSION}-darwin-${ARCH}.tar.gz"             "${out_dir}/update-darwin-${ARCH}.json"             "${out_dir}"/*-to-"${VERSION}-darwin-${ARCH}.delta"; do
+            if [ -f "$f" ]; then
+              cp "$f" release-assets/
+            fi
+          done
+
+          dmg=$(find "dist-dmg-${ARCH}" -maxdepth 2 -name "*.dmg" | head -1)
+          if [ -z "$dmg" ]; then
+            echo "::error::No DMG generated under dist-dmg-${ARCH}/"
+            find "dist-dmg-${ARCH}" -maxdepth 3 || true
+            exit 1
+          fi
+          cp "$dmg" "release-assets/soar-${VERSION}-${ARCH}.dmg"
+          ls -lh release-assets
+          (cd release-assets && sha256sum *.dmg *.tar.gz)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
